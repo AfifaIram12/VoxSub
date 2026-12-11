@@ -1,110 +1,195 @@
-# VoxSub — Audio-to-Text & Subtitle Converter
+# VoxSub — Audio-to-Text & Interactive Subtitle Studio
 
-VoxSub is a professional, high-performance web application designed for converting audio and video files into transcripts and subtitles using local CPU speech recognition (OpenAI Whisper models).
+VoxSub is a full-stack local web application for transcribing audio and video files on CPU using `faster-whisper`, editing synchronized subtitles in an interactive workspace, translating transcripts, identifying speakers, and exporting standard subtitle formats (`.srt`, `.vtt`, `.txt`).
 
 ---
 
-## Phase 1: Frontend Foundation Overview
+## Key Features
 
-VoxSub Phase 1 implements a polished, responsive SaaS-style dark interface for local transcription workflows.
-
-### Key Features
-
-- **Refined Dark Theme**: Deep navy backgrounds (`#0a0d14`), subtle borders, indigo accents, and clean typography.
-- **Drag-and-Drop Media Upload**: Drop or select media files (`.mp3`, `.wav`, `.m4a`, `.aac`, `.flac`, `.ogg`, `.opus`, `.mp4`, `.mkv`, `.mov`, `.avi`, `.webm`).
-- **File Validation & Details**: Instant extension checking with user-friendly error banners, media type classification (Audio vs. Video), file size calculation, replace, and remove capabilities.
-- **Transcription Controls**: Language selector (Auto-detect default), local CPU hardware target, and Whisper model picker (Tiny, Base, Small).
-- **Interactive Results Workspace**:
-  - **Full Transcript Tab**: Formatted continuous text with word count, character count, and real-time search filtering.
-  - **Subtitle Segments Tab**: Timestamped subtitle segment table with start/end timecodes and segment durations.
-- **Client-Side Subtitle Exporter**: Download ready-to-use `.txt`, `.srt`, and `.vtt` files directly from the browser, or copy text to clipboard with instant toast notifications.
-- **Job History**: View recent mock jobs with status badges, option to view past transcripts, and a built-in empty state toggle for UI verification.
-- **Responsive Layout**: Desktop, tablet, and mobile drawers with keyboard-accessible controls and visible focus rings.
+- **Local CPU Speech Recognition**: Powered by `faster-whisper` (`tiny`, `base`, `small` models with `int8` quantization) and automatic language detection.
+- **Interactive Subtitle Editor**:
+  - Synchronized HTML5 audio/video media player with playback speed controls (`0.75x`–`2x`) and click-to-seek segments.
+  - Chronological subtitle timeline and segment editor supporting add, edit, delete, split, and merge actions with timestamp validation.
+  - Live subtitle overlay preview for video with customizable font size, text color, background opacity, and position.
+  - Persistent segment storage in SQLite (preserving original transcripts separately from edited segments).
+- **Multilingual Subtitle Translation**: Translate subtitle segments into 15 supported languages while preserving original transcripts and timestamps, with separate export support.
+- **Optional CPU Speaker Diarization**: Acoustic feature extraction and clustering (`scipy` / `scikit-learn`) to assign and rename speaker labels (with optional PyAnnote support via `HF_TOKEN`).
+- **Batch Uploads & Job Management**: Upload multiple audio/video files via chunked streaming (up to 500 MB default), track per-job stages (`queued`, `processing`, `completed`, `failed`, `cancelled`), cancel active jobs, and retry failed jobs.
+- **Subtitle Exports**: Export original, edited, or translated subtitles as UTF-8 `.srt`, `.vtt`, or `.txt` (including speaker-labelled `.txt`).
 
 ---
 
 ## Tech Stack
 
-- **Framework**: [React 18](https://react.dev/)
-- **Build Tool**: [Vite 6](https://vitejs.dev/)
-- **Styling**: [Tailwind CSS 3](https://tailwindcss.com/)
-- **Icons**: [Lucide React](https://lucide.dev/)
+- **Frontend**: React 18, Vite 6, Tailwind CSS 3, Lucide React
+- **Backend**: Python, FastAPI, Uvicorn, Pydantic v2
+- **Database**: SQLite (with WAL mode enabled)
+- **Speech & Media**: `faster-whisper`, PyAV / FFmpeg, `deep-translator`, `scipy`, `scikit-learn`
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    UI["React 18 + Vite UI (localhost:3000)"] -->|REST API / Media Stream| API["FastAPI Backend (127.0.0.1:8000)"]
+    API --> DB[("SQLite (voxsub.db)")]
+    API --> Pool["Background Worker Pool"]
+    Pool --> Whisper["faster-whisper (CPU int8)"]
+    Pool --> Diarize["Speaker Diarizer (CPU)"]
+    API --> Translate["Translation Module"]
+    API --> Storage[("uploads/ & outputs/")]
+```
 
 ---
 
 ## Project Structure
 
-```
+```text
 voxsub/
+├── run_voxsub.bat              # One-click Windows launcher (backend + frontend + browser)
 ├── index.html
 ├── package.json
-├── postcss.config.js
-├── tailwind.config.js
 ├── vite.config.js
-├── src/
-│   ├── main.jsx
-│   ├── App.jsx
-│   ├── index.css
-│   ├── components/
-│   │   ├── common/
-│   │   │   ├── EmptyState.jsx
-│   │   │   ├── StatusBadge.jsx
-│   │   │   └── Toast.jsx
-│   │   ├── config/
-│   │   │   └── TranscriptionSettings.jsx
-│   │   ├── history/
-│   │   │   └── RecentJobs.jsx
-│   │   ├── layout/
-│   │   │   ├── AppLayout.jsx
-│   │   │   ├── Sidebar.jsx
-│   │   │   └── Topbar.jsx
-│   │   ├── results/
-│   │   │   ├── ExportMenu.jsx
-│   │   │   ├── ProcessingStatus.jsx
-│   │   │   ├── SubtitleSegments.jsx
-│   │   │   └── TranscriptViewer.jsx
-│   │   └── upload/
-│   │       ├── FileDetails.jsx
-│   │       └── UploadDropzone.jsx
-│   ├── data/
-│   │   └── mockData.js
-│   ├── services/
-│   │   └── transcriptionService.js
-│   └── utils/
-│       ├── exportFormatter.js
-│       └── fileValidation.js
+├── tailwind.config.js
+├── postcss.config.js
+├── .gitignore
+├── backend/
+│   ├── __init__.py
+│   ├── main.py                 # FastAPI app & REST endpoints
+│   ├── database.py             # SQLite schema, migrations & transactions
+│   ├── transcription.py        # faster-whisper model cache & worker pool
+│   ├── diarization.py          # CPU speaker clustering & optional PyAnnote
+│   ├── translation.py          # Multilingual subtitle translation
+│   ├── exporter.py             # SRT, VTT & TXT formatters
+│   ├── security.py             # Extension validation, chunked uploads & path safety
+│   ├── requirements.txt        # Pinned Python dependencies
+│   ├── .env.example            # Backend environment template
+│   ├── test_backend.py
+│   ├── test_phase3.py
+│   ├── test_phase4.py
+│   └── test_phase5.py
+└── src/
+    ├── main.jsx
+    ├── App.jsx
+    ├── index.css
+    ├── services/
+    │   └── transcriptionService.js
+    ├── utils/
+    │   ├── exportFormatter.js
+    │   └── fileValidation.js
+    └── components/
+        ├── common/             # EmptyState, StatusBadge, Toast
+        ├── config/             # TranscriptionSettings
+        ├── editor/             # MediaPlayer, SubtitleEditor, SubtitlePreview, SubtitleSegment, SubtitleTimeline
+        ├── history/            # RecentJobs
+        ├── layout/             # AppLayout, Sidebar, Topbar
+        ├── results/            # ExportMenu, ProcessingStatus, SubtitleSegments, TranscriptViewer
+        └── upload/             # FileDetails, UploadDropzone
 ```
+
+---
+
+## Prerequisites
+
+- **Python 3.10+**
+- **Node.js 18+ & npm**
+- **FFmpeg** available on system `PATH` (for media decoding/diarization)
 
 ---
 
 ## Quick Start
 
-### 1. Install Dependencies
+### Option 1: One-Click Launch (Windows)
 
-```bash
-npm install
+Double-click **`run_voxsub.bat`** in the project root. It will:
+1. Verify `python` and `npm` are installed.
+2. Create the Python virtual environment (`venv/`) and install `backend/requirements.txt` and `node_modules/` on first run.
+3. Start the FastAPI backend (`http://127.0.0.1:8000`) and Vite dev server (`http://localhost:3000`).
+4. Wait for both servers to become ready and open `http://localhost:3000` in your default browser.
+
+### Option 2: Manual Setup
+
+#### 1. Backend
+
+```powershell
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r backend\requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Launch Development Server
+#### 2. Frontend
 
-```bash
+```powershell
+npm install
 npm run dev
 ```
 
 Open `http://localhost:3000` in your browser.
 
-### 3. Build for Production
+#### 3. Production Frontend Build
 
-```bash
+```powershell
 npm run build
 ```
 
-The compiled production bundle will be generated in `dist/`.
+The production bundle is generated in `dist/`.
 
 ---
 
-## Service Layer & Backend Readiness
+## Environment Configuration
 
-Presentation components in VoxSub are decoupled from backend calls via `src/services/transcriptionService.js`. In Phase 1, `submitTranscriptionJob` simulates an asynchronous progress lifecycle with progress steps before resolving sample results.
+See `backend/.env.example` for backend configuration options:
 
-When the backend API (FastAPI / Python Whisper) is attached, `transcriptionService.js` can be updated with `fetch()` calls to `POST /api/transcribe` without needing to change presentation UI components.
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `HOST` | `127.0.0.1` | Backend bind address |
+| `PORT` | `8000` | Backend port |
+| `WHISPER_MODEL` | `base` | Default Whisper model (`tiny`, `base`, `small`) |
+| `WHISPER_DEVICE` | `cpu` | Inference device |
+| `WHISPER_COMPUTE_TYPE` | `int8` | CPU quantization type |
+| `MAX_UPLOAD_SIZE_MB` | `500` | Maximum allowed upload size |
+| `UPLOAD_DIR` | `uploads` | Uploaded media directory |
+| `OUTPUT_DIR` | `outputs` | Export output directory |
+| `DATABASE_PATH` | `voxsub.db` | SQLite database file path |
+| `ALLOWED_ORIGINS` | `http://localhost:3000,...` | Comma-separated CORS origins |
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Backend health check |
+| `GET` | `/api/jobs` | List transcription jobs |
+| `GET` | `/api/jobs/{job_id}` | Get job details and segments |
+| `POST` | `/api/transcribe` | Upload a single media file for transcription |
+| `POST` | `/api/transcribe/batch` | Upload multiple media files as batch jobs |
+| `GET` | `/api/jobs/{job_id}/media` | Stream original uploaded media for playback |
+| `GET` | `/api/jobs/{job_id}/segments` | Retrieve latest saved subtitle segments |
+| `PUT` | `/api/jobs/{job_id}/segments` | Save edited subtitle segments |
+| `PATCH` | `/api/jobs/{job_id}/speakers` | Rename speaker labels in a job |
+| `GET` | `/api/translation/languages` | List supported translation target languages |
+| `POST` | `/api/jobs/{job_id}/translate` | Translate job segments to a target language |
+| `GET` | `/api/jobs/{job_id}/translations` | Retrieve saved translations for a job |
+| `POST` | `/api/jobs/{job_id}/cancel` | Cancel a queued or running job |
+| `POST` | `/api/jobs/{job_id}/retry` | Retry a failed or cancelled job |
+| `GET` | `/api/jobs/{job_id}/download` | Export subtitles (`format=txt\|srt\|vtt`) |
+
+---
+
+## Supported Formats
+
+- **Audio**: `.mp3`, `.wav`, `.m4a`, `.aac`, `.flac`, `.ogg`, `.opus`
+- **Video**: `.mp4`, `.mkv`, `.mov`, `.avi`, `.webm`
+- **Exports**: `.srt` (SubRip), `.vtt` (WebVTT), `.txt` (Plain / Speaker-labelled text)
+
+---
+
+## Running Tests
+
+```powershell
+.\venv\Scripts\activate
+pytest backend/
+```
